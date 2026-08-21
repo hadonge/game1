@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>바운스 볼 게임</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', '맑은 고딕', sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #FFF5F5 0%, #FFF0F5 50%, #FFE6EA 100%);
+            color: #4A3E3D;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .game-wrapper {
+            background-color: #FFFFFF;
+            padding: 25px;
+            border-radius: 28px;
+            box-shadow: 0 15px 35px rgba(255, 182, 193, 0.4);
+            border: 3px solid #FFE4E1;
+            text-align: center;
+            position: relative;
+            max-width: 480px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #FF6B8B;
+            font-size: 2rem;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .score-board {
+            display: flex;
+            justify-content: space-around;
+            background-color: #FFF0F3;
+            padding: 10px 15px;
+            border-radius: 16px;
+            margin-bottom: 15px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: #D85A75;
+        }
+
+        .score-board span {
+            color: #FF477E;
+            font-size: 1.2rem;
+        }
+
+        canvas {
+            background: linear-gradient(to bottom, #FFFFFF 0%, #FFF8F0 100%);
+            border: 3px solid #FFCCD5;
+            border-bottom: 5px solid #FF477E; /* 바닥 위험 표시 */
+            border-radius: 16px;
+            display: block;
+            margin: 0 auto;
+            touch-action: none;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.02);
+        }
+
+        .controls-info {
+            margin-top: 15px;
+            font-size: 0.95rem;
+            color: #7A6B69;
+            line-height: 1.5;
+            background-color: #FFF8F0;
+            padding: 12px;
+            border-radius: 12px;
+        }
+
+        /* 게임 오버 및 시작 오버레이 */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.93);
+            border-radius: 28px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            backdrop-filter: blur(4px);
+            z-index: 10;
+        }
+
+        .overlay h2 {
+            font-size: 2.2rem;
+            color: #FF6B8B;
+            margin-bottom: 12px;
+        }
+
+        .overlay p {
+            font-size: 1.15rem;
+            color: #5A4A48;
+            margin-bottom: 25px;
+            line-height: 1.6;
+            word-break: keep-all;
+        }
+
+        .btn {
+            background-color: #FF8EAC;
+            color: white;
+            border: none;
+            padding: 14px 32px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 6px 15px rgba(255, 142, 172, 0.4);
+        }
+
+        .btn:hover {
+            background-color: #FF6B8B;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(255, 107, 139, 0.5);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-wrapper">
+        <h1>바운스 볼 ⚽</h1>
+        <div class="score-board">
+            <div>현재 점수: <span id="score">0</span>점</div>
+            <div>최고 점수: <span id="highScore">0</span>점</div>
+        </div>
+        
+        <canvas id="gameCanvas" width="400" height="500"></canvas>
+
+        <div class="controls-info">
+            🎮 <b>키보드 방향키(← / →)</b> 또는 <b>마우스/터치 드래그</b>로 받침대를 움직이세요.<br>
+            ⚠️ 공이 아래쪽 <b>분홍색 바닥</b>에 닿으면 게임이 종료됩니다!
+        </div>
+
+        <!-- 시작 / 게임오버 화면 -->
+        <div id="gameOverlay" class="overlay">
+            <h2 id="overlayTitle">바운스 볼</h2>
+            <p id="overlayText">공을 튕겨내며 최고 점수에 도전해보세요!</p>
+            <button class="btn" id="startBtn" onclick="startGame()">게임 시작</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const highScoreEl = document.getElementById('highScore');
+        const overlay = document.getElementById('gameOverlay');
+        const overlayTitle = document.getElementById('overlayTitle');
+        const overlayText = document.getElementById('overlayText');
+        const startBtn = document.getElementById('startBtn');
+
+        // 게임 변수
+        let score = 0;
+        let highScore = 0;
+        let isGameRunning = false;
+        let animationId;
+
+        // 공 설정
+        const ball = {
+            x: canvas.width / 2,
+            y: 80,
+            radius: 10,
+            dx: 3.5,
+            dy: 4.5,
+            color: '#FF477E'
+        };
+
+        // 패들(받침대) 설정
+        const paddle = {
+            width: 85,
+            height: 14,
+            x: (canvas.width - 85) / 2,
+            y: canvas.height - 30,
+            color: '#FF8EAC',
+            dx: 7
+        };
+
+        // 키보드 조작
+        let rightPressed = false;
+        let leftPressed = false;
+
+        document.addEventListener('keydown', keyDownHandler);
+        document.addEventListener('keyup', keyUpHandler);
+        document.addEventListener('mousemove', mouseMoveHandler);
+        document.addEventListener('touchmove', touchMoveHandler, { passive: false });
+
+        function keyDownHandler(e) {
+            if (e.key === 'Right' || e.key === 'ArrowRight') rightPressed = true;
+            else if (e.key === 'Left' || e.key === 'ArrowLeft') leftPressed = true;
+        }
+
+        function keyUpHandler(e) {
+            if (e.key === 'Right' || e.key === 'ArrowRight') rightPressed = false;
+            else if (e.key === 'Left' || e.key === 'ArrowLeft') leftPressed = false;
+        }
+
+        function mouseMoveHandler(e) {
+            const rect = canvas.getBoundingClientRect();
+            const relativeX = e.clientX - rect.left;
+            if (relativeX > 0 && relativeX < canvas.width) {
+                paddle.x = relativeX - paddle.width / 2;
+            }
+        }
+
+        function touchMoveHandler(e) {
+            if (!isGameRunning) return;
+            const rect = canvas.getBoundingClientRect();
+            const relativeX = e.touches[0].clientX - rect.left;
+            if (relativeX > 0 && relativeX < canvas.width) {
+                paddle.x = relativeX - paddle.width / 2;
+            }
+            e.preventDefault();
+        }
+
+        // 공 그리기
+        function drawBall() {
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fillStyle = ball.color;
+            ctx.shadowColor = 'rgba(255, 71, 126, 0.3)';
+            ctx.shadowBlur = 8;
+            ctx.fill();
+            ctx.shadowBlur = 0; // 그림자 초기화
+            ctx.closePath();
+        }
+
+        // 패들 그리기
+        function drawPaddle() {
+            ctx.beginPath();
+            ctx.roundRect(paddle.x, paddle.y, paddle.width, paddle.height, 8);
+            ctx.fillStyle = paddle.color;
+            ctx.shadowColor = 'rgba(255, 142, 172, 0.4)';
+            ctx.shadowBlur = 6;
+            ctx.fill();
+            ctx.shadowBlur = 0; // 그림자 초기화
+            ctx.closePath();
+        }
+
+        // 게임 루프
+        function update() {
+            if (!isGameRunning) return;
+
+            // 화면 청소
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            drawBall();
+            drawPaddle();
+
+            // 공 벽 충돌 처리 (좌/우)
+            if (ball.x + ball.dx > canvas.width - ball.radius || ball.x + ball.dx < ball.radius) {
+                ball.dx = -ball.dx;
+            }
+
+            // 공 천장 충돌 처리
+            if (ball.y + ball.dy < ball.radius) {
+                ball.dy = -ball.dy;
+            }
+            // 패들과 충돌 처리
+            else if (ball.y + ball.dy > paddle.y - ball.radius) {
+                if (ball.x > paddle.x && ball.x < paddle.x + paddle.width) {
+                    // 위치에 따라 튕기는 각도 및 속도 변화
+                    let hitPoint = ball.x - (paddle.x + paddle.width / 2);
+                    ball.dx = hitPoint * 0.15;
+                    ball.dy = -Math.abs(ball.dy); // 위로 반사
+
+                    // 점수 증가
+                    score += 10;
+                    scoreEl.innerText = score;
+
+                    // 점수가 올라감에 따라 속도 살짝 증가
+                    if (ball.dy < 0) ball.dy -= 0.1;
+                    else ball.dy += 0.1;
+                } 
+                // 아래쪽 바닥에 공이 붙음 (게임 오버 조건)
+                else if (ball.y + ball.radius >= canvas.height) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            // 패들 키보드 이동
+            if (rightPressed && paddle.x < canvas.width - paddle.width) {
+                paddle.x += paddle.dx;
+            } else if (leftPressed && paddle.x > 0) {
+                paddle.x -= paddle.dx;
+            }
+
+            // 공 위치 업데이트
+            ball.x += ball.dx;
+            ball.y += ball.dy;
+
+            animationId = requestAnimationFrame(update);
+        }
+
+        // 게임 시작
+        function startGame() {
+            score = 0;
+            scoreEl.innerText = score;
+
+            // 공/패들 위치 초기화
+            ball.x = canvas.width / 2;
+            ball.y = 80;
+            ball.dx = (Math.random() > 0.5 ? 1 : -1) * 3.5;
+            ball.dy = 4.5;
+
+            paddle.x = (canvas.width - paddle.width) / 2;
+
+            isGameRunning = true;
+            overlay.style.display = 'none';
+
+            if (animationId) cancelAnimationFrame(animationId);
+            update();
+        }
+
+        // 게임 오버
+        function gameOver() {
+            isGameRunning = false;
+            
+            if (score > highScore) {
+                highScore = score;
+                highScoreEl.innerText = highScore;
+            }
+
+            overlayTitle.innerText = "게임 오버! 💥";
+            overlayText.innerHTML = `공이 바닥에 닿았습니다.<br>최종 점수: <b>${score}점</b>`;
+            startBtn.innerText = "다시 도전하기";
+            overlay.style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
